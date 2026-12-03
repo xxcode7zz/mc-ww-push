@@ -131,18 +131,22 @@ def check_channels(required=True):
             warn(message + "（普通 push 不阻断，发版时会拦）")
         return
 
-    for channel, url in channels:
+    # 角色判定复用 mcww.release —— 界面卡片和这里用同一套结论，
+    # 不要自己再数一遍通道数量。
+    roles = release.channel_roles()
+    for channel, url, role in roles:
         label = release.CHANNEL_LABELS.get(channel, channel)
-        note(f"{label} 通道已配置：{url}")
+        note(f"{label} 通道已配置（{role}）：{url}")
 
-    if len(channels) == 1:
-        only = channels[0][0]
-        if only == "cnb":
+    if roles and roles[0][2] == "only":
+        if roles[0][0] == "cnb":
             warn("只配了 CNB：海外用户走 GitHub profile 时会回退到 CNB，"
-                 "国内可用但海外可能很慢。建议补一个 GitHub 仓库做保底。")
+                 "国内可用但海外可能很慢。建议补一个 GitHub 仓库做保底："
+                 f"`{release.missing_command()}`")
         else:
             warn("只配了 GitHub：国内下载可能很慢或拉不动。"
-                 "建议补一个 CNB 仓库做国内镜像。")
+                 "建议补一个 CNB 仓库做国内镜像："
+                 f"`{release.missing_command()}`")
     elif [c for c, _ in channels] != list(release.CHANNEL_ORDER):
         error(f"通道顺序异常：{channels}，期望 CNB 在 GitHub 之前。")
 

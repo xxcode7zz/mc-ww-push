@@ -42,6 +42,10 @@ CHANNEL_ORDER = ("cnb", "github")
 
 CHANNEL_LABELS = {"cnb": "CNB", "github": "GitHub"}
 
+# 通道在界面上的角色。三者互斥：两个都配了才有主从之分，只配一个时
+# 它是「仅此一个」而不是「优先」—— 后者会让人以为还有后备通道。
+CHANNEL_ROLES = ("primary", "fallback", "only")
+
 # 环境变量名 -> release.json 的键
 ENV_KEYS = {
     "github_url": "MC_WW_GITHUB_URL",
@@ -159,6 +163,51 @@ def download_url(version: str = "") -> str:
     if channel == "cnb":
         return f"{base}/-/releases" + (f"/tag/{version}" if version else "")
     return f"{base}/releases" + (f"/tag/{version}" if version else "")
+
+
+def channel_roles() -> list:
+    """每个已配置通道在这次运行里扮演什么角色：``[("cnb", url, "primary")]``。
+
+    角色有三种，**不能只按顺序硬套「优先 / 保底」**：
+
+    * ``primary`` / ``fallback``：两个通道都配好了，这才谈得上主次；
+    * ``only``：只配了一个。这时它既不是「优先」也不是「保底」——
+      说它是优先会让人以为还有个后备通道，实际没有。
+      早期版本就是按顺序一律标 primary，只配 GitHub 时会显示
+      「GitHub（优先）」，与「GitHub 只是海外保底」的定位正好相反。
+
+    角色键是给界面翻译用的（``primary`` / ``fallback`` / ``only``）。
+    """
+    channels = configured_channels()
+    roles = []
+    for index, (channel, url) in enumerate(channels):
+        if len(channels) == 1:
+            role = "only"
+        elif index == 0:
+            role = "primary"
+        else:
+            role = "fallback"
+        roles.append((channel, url, role))
+    return roles
+
+
+def missing_channels() -> list:
+    """还没配的通道，按 ``CHANNEL_ORDER`` 排列。全都配好时返回空列表。"""
+    have = {channel for channel, _ in configured_channels()}
+    return [channel for channel in CHANNEL_ORDER if channel not in have]
+
+
+def missing_command() -> str:
+    """只补齐缺失通道的命令行，让用户能直接复制粘贴。
+
+    只配了 GitHub 时给出 ``--cnb <url>``，而不是两个参数都列的完整命令 ——
+    后者会诱导用户把已经配好的 GitHub 地址再填一遍，还可能填错把配置覆盖掉。
+    """
+    missing = missing_channels()
+    if not missing:
+        return ""
+    parts = [f"--{channel} <url>" for channel in missing]
+    return "python tools/set_repo.py " + " ".join(parts)
 
 
 def _pyappify_urls() -> list:

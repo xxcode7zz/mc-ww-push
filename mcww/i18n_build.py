@@ -101,11 +101,10 @@ TRANSLATIONS = {
             "请执行：python tools/set_repo.py --cnb <CNB地址> --github <GitHub地址>",
         "primary": "优先",
         "fallback": "保底",
+        "only": "仅此一个",
         "Releases": "发布页",
-        "Only one channel is configured. Add the other one as a mirror: "
-        "python tools/set_repo.py --cnb <url> --github <url>":
-            "只配置了一个通道。建议再补一个做镜像："
-            "python tools/set_repo.py --cnb <CNB地址> --github <GitHub地址>",
+        "Only one channel is configured. Add the missing one as a mirror: {command}":
+            "只配置了一个通道。建议补上缺的那个做镜像：{command}",
 
         # ---- 交互地图页 ----
         "Interactive Map": "交互地图",
@@ -256,11 +255,10 @@ TRANSLATIONS = {
             "請執行：python tools/set_repo.py --cnb <CNB位址> --github <GitHub位址>",
         "primary": "優先",
         "fallback": "保底",
+        "only": "僅此一個",
         "Releases": "發布頁",
-        "Only one channel is configured. Add the other one as a mirror: "
-        "python tools/set_repo.py --cnb <url> --github <url>":
-            "只設定了一個通道。建議再補一個作為鏡像："
-            "python tools/set_repo.py --cnb <CNB位址> --github <GitHub位址>",
+        "Only one channel is configured. Add the missing one as a mirror: {command}":
+            "只設定了一個通道。建議補上缺的那個作為鏡像：{command}",
 
         # ---- 交互地圖頁 ----
         "Interactive Map": "互動地圖",
@@ -380,14 +378,31 @@ def collect_msgids() -> list:
 def dynamic_msgids() -> list:
     """``tr(变量)`` 形式的词条，扫描器抓不到字面量，这里手工列出。
 
-    交互地图页用 ``self.tr(scene[3])`` 显示场景名，所以场景英文名要单独补进来，
-    否则它们会被当成「源码里已不再出现」而被清理掉。
+    两处来源：
+
+    * 交互地图页用 ``self.tr(scene[3])`` 显示场景名；
+    * 同步页的发布仓库卡用 ``self.tr(role)`` 显示通道角色
+      （``mcww.release.channel_roles()`` 返回的 ``primary`` / ``fallback`` /
+      ``only``）。
+
+    不在这里登记的话，它们会被当成「源码里已不再出现」而被清理掉，
+    界面就会退回显示英文键名。
     """
+    texts = []
     try:
         from mcww import map_data
+        texts.extend(scene[3] for scene in map_data.SCENES)
     except Exception:
-        return []
-    return [scene[3] for scene in map_data.SCENES]
+        pass
+    try:
+        from mcww import release
+        # 三种角色**全部**登记，不能只登记当前生效的那个：词条是按源码静态
+        # 收集的，而配置会变（补一个通道、或清掉一个），漏登记的角色会在
+        # 下一次重编译时被当成过时词条清掉，界面上就退回显示英文键名了。
+        texts.extend(release.CHANNEL_ROLES)
+    except Exception:
+        texts.extend(("primary", "fallback", "only"))
+    return texts
 
 
 def build_locale(locale: str, msgids: list) -> tuple:

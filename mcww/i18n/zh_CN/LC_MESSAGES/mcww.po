@@ -122,25 +122,12 @@ msgstr "检查失败：{error}"
 msgid "Release Repository"
 msgstr "发布仓库"
 
-msgid "primary"
-msgstr "优先"
-
-msgid "fallback"
-msgstr "保底"
-
 msgid ""
 "No release repository configured yet — the app runs locally, but packaging "
 "needs one. Run: python tools/set_repo.py --cnb <url> --github <url>"
 msgstr ""
 "尚未配置发布仓库地址 —— 程序可以本地运行，但打包前必须设置。请执行：python tools/set_repo.py --cnb <CNB地址> "
 "--github <GitHub地址>"
-
-msgid ""
-"Only one channel is configured. Add the other one as a mirror: python "
-"tools/set_repo.py --cnb <url> --github <url>"
-msgstr ""
-"只配置了一个通道。建议再补一个做镜像：python tools/set_repo.py --cnb <CNB地址> --github "
-"<GitHub地址>"
 
 msgid "Releases"
 msgstr "发布页"
@@ -355,3 +342,16 @@ msgstr "未检测到小地图，点位位置为估算值，可能不准。请保
 
 msgid "Minimap measured from screen: centre ({x}, {y}), radius {r} px"
 msgstr "小地图已按画面实测：圆心 ({x}, {y})，半径 {r} 像素"
+
+msgid ""
+"Only one channel is configured. Add the missing one as a mirror: {command}"
+msgstr "只配置了一个通道。建议补上缺的那个做镜像：{command}"
+
+msgid "only"
+msgstr "仅此一个"
+
+msgid "primary"
+msgstr "优先"
+
+msgid "fallback"
+msgstr "保底"

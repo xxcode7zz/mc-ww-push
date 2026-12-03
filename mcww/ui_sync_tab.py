@@ -166,33 +166,36 @@ class McWwSyncTab(CustomTab):
 
         # 显示 MC-WW 自己的发布仓库配置状态 —— 空的话在界面上就能看见，
         # 不用等到打包时才发现地址没填。
+        #
+        # 这里只负责把 mcww.release.channel_roles() 的结论画出来，不自己判断
+        # 谁是主谁是从：角色判定一旦在界面和打包脚本里各写一份，迟早会分叉。
         release_widget = QWidget(self.view)
         release_layout = QVBoxLayout(release_widget)
         release_layout.setContentsMargins(0, 0, 0, 0)
         release_layout.setSpacing(6)
-        channels = release.configured_channels()
-        if channels:
-            # 顺序即优先级：CNB 在国内优先，GitHub 保底
-            for index, (channel, url) in enumerate(channels):
+        roles = release.channel_roles()
+        if roles:
+            for channel, url, role in roles:
                 label = release.CHANNEL_LABELS.get(channel, channel)
-                if index == 0:
-                    role = self.tr("primary")
-                else:
-                    role = self.tr("fallback")
+                role_text = self.tr(role)
+                cjk = _has_cjk(role_text)
                 release_layout.addWidget(Label(
                     _format_source_line(
-                        f"{label}（{role}）" if _has_cjk(role) else f"{label} ({role})",
-                        url, _has_cjk(role)),
+                        f"{label}（{role_text}）" if cjk else f"{label} ({role_text})",
+                        url, cjk),
                     "secondary", release_widget, word_wrap=True))
             download = release.download_url()
             if download:
                 release_layout.addWidget(Label(
                     f"{self.tr('Releases')}: {download}", "secondary",
                     release_widget, word_wrap=True))
-            if len(channels) == 1:
+            # 只配一个通道时，缺的那一边才是要补的。命令由 release 层给出，
+            # 避免界面再把两个参数都列一遍（那会诱导用户覆盖已配好的那个）。
+            command = release.missing_command()
+            if command:
                 release_layout.addWidget(Label(
-                    self.tr("Only one channel is configured. Add the other one as a mirror: "
-                            "python tools/set_repo.py --cnb <url> --github <url>"),
+                    self.tr("Only one channel is configured. Add the missing one as a "
+                            "mirror: {command}").format(command=command),
                     "caption", release_widget, word_wrap=True))
         else:
             release_layout.addWidget(Label(

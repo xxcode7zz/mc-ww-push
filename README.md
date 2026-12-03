@@ -209,6 +209,24 @@ pyappify.yml        # 两个 profile 的 git_url
 建、地址还没填的阶段不该每次 push 都红），带上 `--tag` 才是发版检查，配置缺失直接
 判失败。
 
+#### 界面上的「发布仓库」卡片
+
+「上游同步」页底部有一张 `Release Repository` 卡片，直接显示当前配置的实际状态 ——
+不用跑脚本或等打包就能发现地址没填。三种状态对应三种标注：
+
+| 配置情况 | 卡片标注 | 含义 |
+|---|---|---|
+| 两个通道都配 | `CNB（优先）`、`GitHub（保底）` | 国内走 CNB，海外自动落 GitHub |
+| 只配了一个 | `GitHub（仅此一个）` | **没有后备通道**，那一边断了就没有替代 |
+| 都没配 | 「尚未配置发布仓库」 | 程序可本地运行，但打包前必须设置 |
+
+单通道时刻意标成「仅此一个」而不是「优先」：设计上 GitHub 只是海外保底，标成
+「优先」会让人以为国内还有一条更快的通道。同时卡片只给出**缺的那一边**的补齐命令
+（如 `python tools/set_repo.py --cnb <url>`），避免把已配好的地址再填一遍而覆盖错。
+
+角色判定只有 `mcww/release.py` 的 `channel_roles()` 一处，界面只负责把它画出来 ——
+这类「界面和脚本各判一次」的分叉是配置类 bug 的常见来源。
+
 ### 发布新版本
 
 一个 git tag = 一个可安装版本。pyappify 会把该 tag 的整棵工作树拉下来覆盖安装，
@@ -289,7 +307,7 @@ MC-WW/
 ├── .github/workflows/    # GitHub Actions（check.yml 只检查，release.yml 发版）
 ├── mcww/                 # 【受保护】MC-WW 自有代码
 │   ├── branding.py       #   品牌改写、运行时补丁、翻译回退
-│   ├── release.py        #   双通道地址、优先级、可达性探测
+│   ├── release.py        #   双通道地址、角色判定、可达性探测
 │   ├── release.json      #   地址唯一配置源（tools/set_repo.py 写入）
 │   ├── sync_engine.py    #   上游同步引擎（下载/替换/校验/回滚）
 │   ├── ui_sync_tab.py    #   「上游同步」页面
@@ -315,6 +333,28 @@ MC-WW/
 ```
 
 改代码前请先看这张表：**改 `src/` 里的东西会在下次同步时丢失**，需要长期保留的逻辑请放进 `mcww/`，或用 `mcww/branding.py` 的运行时补丁挂上去。
+
+### 回归测试
+
+仓库根目录的 `_tmp/` 下有一组自检脚本，都不联网（发布链路那组会读本机配置但只做静态核对），
+跑完以 `ALL ... PASSED` 收尾，改动相关模块后建议整组跑一遍：
+
+```powershell
+# 交互地图与小地图标定
+.\.venv\Scripts\python.exe _tmp\verify_minimap_align.py   # 圆检测、多分辨率归一化、噪声零误检
+.\.venv\Scripts\python.exe _tmp\verify_dataset_cache.py   # 点位数据缓存与失效
+.\.venv\Scripts\python.exe _tmp\verify_filter_search.py   # 类型过滤与搜索
+.\.venv\Scripts\python.exe _tmp\verify_right_click.py     # 右键标记完成与持久化
+.\.venv\Scripts\python.exe _tmp\verify_publish_chain.py   # 双通道角色、缺失提示、同步页卡片、README 一致性
+```
+
+`verify_publish_chain.py` 尤其值得注意：它会在临时目录里伪造 `release.json`，分别模拟
+「都没配 / 只配一个 / 两个都配」三种状态，因此不依赖本机实际配置就能验证界面文案 ——
+包括「只配 GitHub 时不能标成优先」这类容易静默回归的点。
+
+`smoke_map_tab.py` / `smoke_startup.py` 会真的启动 Qt，退出时 ok 的看门狗直接调
+`os._exit`，所以它们打印不出结尾的 `PASSED`，看到 `Window has fully displayed`
+且日志无 Traceback 即视为通过。
 
 ### 维护 MC-WW 自有翻译
 
