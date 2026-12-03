@@ -601,10 +601,34 @@ class MapSession:
         if result is not None:
             self.last_toggle = result
         if self._overlay is not None:
-            # 覆盖层每帧会重绘所有 painter，这里只需要让它在下一帧
-            # 取到新的 fix —— 状态已经写进 self.locator，不用额外触发。
-            pass
+            self.request_redraw()
         return fix
+
+    def request_redraw(self):
+        """让覆盖层按当前状态（刚算出的 fix）再画一帧。
+
+        ``Win32GdiOverlay`` **没有周期性重绘**：它只在状态变化时重画
+        （注册/注销 painter、几何变化、显隐切换、box 状态变化）。而
+        :meth:`attach_overlay` 注册 painter 触发的那唯一一次重绘，多半发生在
+        定位还没成功、``locator.fix`` 仍是 ``None`` 的时刻 —— :meth:`paint`
+        会直接返回，于是画面停在空白帧上，直到玩家切一次窗口才被动重画一次。
+
+        所以每个处理周期、以及每个影响画面的设置变更，都得显式请求一次。
+        这里用覆盖层公开的「请重绘」入口 ``request_show``；时长取两个处理间隔，
+        让「激活窗口」盖住到下一次请求之间的空档，单帧因 OCR 抖动而超时也不会
+        闪烁。
+        """
+        overlay = self._overlay
+        if overlay is None:
+            return False
+        duration = max(self.MIN_INTERVAL_MS, self._interval_ms) * 2 / 1000.0
+        try:
+            overlay.request_show(duration)
+        except Exception as error:
+            # 重绘请求失败不该打断定位循环：下一帧还会再请求一次。
+            logger.debug(f"请求覆盖层重绘失败：{error}")
+            return False
+        return True
 
     def _grab_frame(self):
         try:
@@ -621,7 +645,12 @@ class MapSession:
     # ------------------------------------------------------------ 覆盖层
 
     def attach_overlay(self, overlay):
-        """注册绘制回调。重复调用是安全的。"""
+        """注册绘制回调。重复调用是安全的。
+
+        ``draw`` 本身会触发一次重绘，但那一刻定位线程往往还没跑出第一个
+        fix（``paint`` 会直接返回），所以这里再显式请求一次，让「玩家先点
+        启动、覆盖层后到」的顺序也能立刻出画面。
+        """
         if overlay is None:
             return False
         self._overlay = overlay
@@ -631,6 +660,7 @@ class MapSession:
             self._last_error = f"{error}"
             logger.warning(f"注册覆盖层绘制失败：{error}")
             return False
+        self.request_redraw()
         return True
 
     def detach_overlay(self):

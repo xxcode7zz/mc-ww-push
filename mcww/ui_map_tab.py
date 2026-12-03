@@ -417,19 +417,24 @@ class McWwMapTab(CustomTab):
             self.session.locator.lock_scene(scene_id)
             self._settings.set("scene_id", scene_id)
         self._rebuild_filter(index)
+        # 换场景会改 locator.fix.scene_id，画面上的点位集合随之全变。
+        self.session.request_redraw()
         self._refresh_status()
 
     def _bigmap_changed(self, checked):
         self.session.big_map_mode = bool(checked)
         self._settings.set("big_map", bool(checked))
+        self.session.request_redraw()
 
     def _labels_changed(self, checked):
         self.session.show_labels = bool(checked)
         self._settings.set("show_labels", bool(checked))
+        self.session.request_redraw()
 
     def _hide_done_changed(self, checked):
         self.session.hide_done = bool(checked)
         self._settings.set("hide_done", bool(checked))
+        self.session.request_redraw()
 
     # ------------------------------------------------------------ 类型过滤
 
@@ -528,6 +533,7 @@ class McWwMapTab(CustomTab):
         self.session.type_ids = selected or None
         # 让提示语里的「已选 N 项」跟着更新
         self._apply_filter_search(self.filter_search.text())
+        self.session.request_redraw()
 
     def _current_scene_id(self):
         index = self.scene_combo.currentIndex()
@@ -545,14 +551,17 @@ class McWwMapTab(CustomTab):
             return
         self.session.route.append(fix.world_x, fix.world_y)
         self._refresh_route()
+        self.session.request_redraw()
 
     def _route_undo_clicked(self):
         self.session.route.pop()
         self._refresh_route()
+        self.session.request_redraw()
 
     def _route_clear_clicked(self):
         self.session.route.clear()
         self._refresh_route()
+        self.session.request_redraw()
 
     def _refresh_route(self):
         route = self.session.route
