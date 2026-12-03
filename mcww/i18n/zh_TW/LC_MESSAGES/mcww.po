@@ -347,3 +347,11 @@ msgstr "剛剛標記：{name}"
 
 msgid "Just unmarked: {name}"
 msgstr "剛剛取消：{name}"
+
+msgid ""
+"Minimap not detected — point placement is estimated and may be off. Keep the"
+" minimap and HUD visible."
+msgstr "未偵測到小地圖，點位位置為估算值，可能不準。請保持小地圖與 HUD 可見。"
+
+msgid "Minimap measured from screen: centre ({x}, {y}), radius {r} px"
+msgstr "小地圖已按畫面實測：圓心 ({x}, {y})，半徑 {r} 像素"

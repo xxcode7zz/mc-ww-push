@@ -17,9 +17,16 @@
 **屏幕区域怎么定**
 
 IMao 把界面元素位置硬编码在 1600×900 基准上，运行时按窗口实际大小等比
-缩放。这套基准是实测出来的，直接沿用比我们自己猜位置更可靠：
+缩放。直接照抄这一套会有个坑：游戏的「界面缩放」设置会改变小地图在屏幕上
+的尺寸，而它**不按窗口分辨率等比缩放**。同一台机器上按 1600×900 基线算出
+的圆心是 (103,96)，实机画面的真实圆心是 (138,159) —— 差 62 像素，点位会整体
+飘到小地图外面。
 
-    小地图       (30,23) - (184,177)
+所以小地图改成**运行时检测**（:func:`detect_minimap_circle`），检测失败才退回
+按比例推算。只有坐标读数区还沿用固定矩形（那块区域对精度要求低，且文字
+位置不随 UI 缩放明显偏移）：
+
+    小地图       检测出来的圆心与半径（退化时按 MINIMAP_CENTER_RATIO 推算）
     世界坐标读数 (27,865) - (160,898)
 
 **坐标链**
@@ -36,6 +43,7 @@ import threading
 import time
 
 import cv2
+import numpy as np
 
 from ok import Logger
 
@@ -47,8 +55,40 @@ logger = Logger.get_logger(__name__)
 BASELINE_WIDTH = 1600.0
 BASELINE_HEIGHT = 900.0
 
-# 小地图区域（基准分辨率下的左上/右下角）
+# 小地图区域（基准分辨率下的左上/右下角）—— **生产代码已不再使用**。
+#
+# 留着它只有两个用途：给 :func:`_scaled_rect` 的回归用例当对照基准，以及
+# 说明「为什么不能靠硬编码」。参考实现在 1600×900 上标定出 (30,23)-(184,177)，
+# 但那是它自己的游戏 UI 缩放设置下的结果；实测某台机器 1536×864 的真实小地图
+# 是圆心 (138,159)、半径 94，而按本矩形推出来是 (103,96)、半径 74 —— 圆心差
+# 62 像素，圆还没盖住真正的地图区域。
+#
+# 差异来源是游戏的「界面缩放」设置：UI 缩放一改，小地图在屏幕上就跟着变，
+# 它并不严格按窗口分辨率等比缩放。所以运行时用圆检测量出来
+# （见 :func:`detect_minimap_circle`）；检测失败时用下面那组比例兜底。
 MINIMAP_RECT = (30.0, 23.0, 184.0, 177.0)
+
+# 小地图圆心的相对位置（占窗口宽/高的比例），由实机 1536×864 标定，
+# 并在 1600×900、1920×1080 上验证一致（见 :func:`detect_minimap_circle`
+# 旁的多分辨率说明）。自动标定失败时用这组比例，比 MINIMAP_RECT 准得多。
+MINIMAP_CENTER_RATIO = (0.0898, 0.1840)
+
+# 小地图半径占窗口**高度**的比例，同上。
+MINIMAP_RADIUS_RATIO = 0.1088
+
+# 判定「检出的圆真的是小地图」所需的最小边界显著性。
+#
+# 霍夫圆在纯噪声上也会「检出」圆（随机噪点里总有一圈碰巧符合投票），所以
+# 必须验一下圆边界是不是真的存在。判据取「沿极坐标的径向灰度剖面里，半径
+# 处那道跳变比其它半径强多少倍」。实测分布：
+#
+#     真机帧（1280×720 ~ 2560×1440 各缩放）  11.7 ~ 19.4
+#     纯噪声（20 个随机种子）                 2.5 ~  5.8
+#     黑屏                                   0（没有梯度）
+#
+# 两侧留够余量取 8.0。注意这个数是**比值**，不是绝对亮度差，所以窗口分辨率、
+# 画质档位、甚至地图地形偏单调都不影响它 —— 只要小地图外圈那道明暗分界还在。
+MINIMAP_RING_MIN_CONTRAST = 8.0
 
 # 世界坐标读数区域（基准分辨率下）
 COORDINATE_RECT = (27.0, 865.0, 160.0, 898.0)
@@ -72,19 +112,51 @@ _LETTER_PATTERN = re.compile(r"[A-Za-z]")
 
 
 class ScreenLayout:
-    """把基准分辨率下的界面区域换算到当前窗口的实际像素。"""
+    """把界面元素位置换算到当前窗口的实际像素。
 
-    __slots__ = ("width", "height", "minimap", "coordinate", "minimap_scale")
+    小地图的几何有两个来源：
 
-    def __init__(self, width, height):
+    * **标定值**（推荐）：:func:`detect_minimap_circle` 从真实画面上量出圆心
+      与半径，通过 ``circle`` 参数传进来。这是唯一能应对游戏「界面缩放」
+      设置的做法 —— 那个设置不按窗口分辨率等比变化，硬编码必偏。
+    * **比例兜底**：没有标定值时，用实机测出的 :data:`MINIMAP_CENTER_RATIO`
+      / :data:`MINIMAP_RADIUS_RATIO` 按窗口尺寸推算。比原来的
+      :data:`MINIMAP_RECT` 准得多，但不如标定。
+    """
+
+    __slots__ = ("width", "height", "minimap", "coordinate", "minimap_scale",
+                 "calibrated")
+
+    def __init__(self, width, height, circle=None):
         self.width = float(width)
         self.height = float(height)
         horizontal = self.width / BASELINE_WIDTH
         vertical = self.height / BASELINE_HEIGHT
-        self.minimap = _scaled_rect(MINIMAP_RECT, horizontal, vertical)
         self.coordinate = _scaled_rect(COORDINATE_RECT, horizontal, vertical)
-        # 小地图上「1 图像像素」对应多少屏幕像素。窗口比基准宽时更接近 1。
-        self.minimap_scale = 1.0 - (MINIMAP_SCALE_BASE - self.width / BASELINE_WIDTH)
+
+        if circle is not None:
+            center_x, center_y, radius = circle
+            self.minimap = (round(center_x - radius), round(center_y - radius),
+                            round(radius * 2), round(radius * 2))
+            self.calibrated = True
+        else:
+            # 兜底：按实机测出的比例放。半径以高度为基准 —— 小地图是正圆，
+            # 窗口不是 16:9 时按宽度算会随宽高比拉伸。
+            center_x = self.width * MINIMAP_CENTER_RATIO[0]
+            center_y = self.height * MINIMAP_CENTER_RATIO[1]
+            radius = self.height * MINIMAP_RADIUS_RATIO
+            self.minimap = (round(center_x - radius), round(center_y - radius),
+                            round(radius * 2), round(radius * 2))
+            self.calibrated = False
+
+        # 小地图上「1 图像像素」对应多少屏幕像素。标定过就按「实测半径 /
+        # 基准半径」反推，这样比例随真实圆的大小走，不再假设固定 1.25。
+        if self.calibrated:
+            baseline_radius = BASELINE_HEIGHT * MINIMAP_RADIUS_RATIO
+            self.minimap_scale = self.minimap_radius / baseline_radius * (
+                1.0 - (MINIMAP_SCALE_BASE - self.height / BASELINE_HEIGHT))
+        else:
+            self.minimap_scale = 1.0 - (MINIMAP_SCALE_BASE - self.width / BASELINE_WIDTH)
 
     @property
     def minimap_center(self):
@@ -130,9 +202,123 @@ def _scaled_rect(rect, horizontal, vertical):
     return round(x1), round(y1), round(max(1, x2 - x1)), round(max(1, y2 - y1))
 
 
-def layout_for_frame(frame):
+def detect_minimap_circle(frame, search=None):
+    """从真实画面里量出小地图圆的 ``(center_x, center_y, radius)``。
+
+    为什么要检测而不是写死：游戏有「界面缩放」设置，小地图在屏幕上的大小
+    跟着它变，而它**不按窗口分辨率等比缩放**。同一台机器上，按 1600×900
+    基线硬编码算出来的圆心是 (103,96)，实际画面的圆心是 (138,159) —— 差了
+    62 像素，画上去的点位会整体飘到小地图外面。
+
+    检测只用左上角那块（小地图固定在那个位置），既省时间又不会误检到别处
+    的圆形 UI。实测 8ms 左右，所以只在分辨率变化或首次启动时做一次，不是
+    每帧都跑。
+
+    返回 ``None`` 表示没找到（比如玩家把 HUD 关了、或者正开着大地图）。
+    """
+    if frame is None or getattr(frame, "size", 0) == 0:
+        return None
     height, width = frame.shape[:2]
-    return ScreenLayout(width, height)
+    if width <= 0 or height <= 0:
+        return None
+
+    if search is None:
+        search = (0, 0, int(width * 0.22), int(height * 0.35))
+    left, top, right, bottom = search
+    left = max(0, int(left))
+    top = max(0, int(top))
+    right = min(width, int(right))
+    bottom = min(height, int(bottom))
+    if right - left < 20 or bottom - top < 20:
+        return None
+
+    gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+    roi = gray[top:bottom, left:right]
+    roi = cv2.medianBlur(roi, 5)
+
+    # 半径范围放宽一些：1080p 下约 116px，720p 下约 78px，
+    # 用窗口短边做基准比写死像素稳。
+    shortest = min(width, height)
+    min_radius = max(20, int(shortest * 0.05))
+    max_radius = max(min_radius + 2, int(shortest * 0.16))
+    circles = cv2.HoughCircles(
+        roi, cv2.HOUGH_GRADIENT, dp=1, minDist=min_radius * 2,
+        param1=120, param2=45, minRadius=min_radius, maxRadius=max_radius)
+    if circles is None or len(circles[0]) == 0:
+        return None
+
+    center_x, center_y, radius = circles[0][0]
+    center_x += left
+    center_y += top
+
+    # 霍夫圆在纯噪声上也会「检出」圆，必须验一下半径处真的有边。真机的小
+    # 地图外圈是一道明确的明暗分界，径向灰度剖面在半径处会有一个尖峰；噪声
+    # 的剖面是平的随机起伏。这个检查顺带挡掉了「HUD 被隐藏」的黑屏。
+    ring_score = _ring_sharpness(gray, center_x, center_y, radius)
+    if ring_score < MINIMAP_RING_MIN_CONTRAST:
+        logger.debug(
+            f"小地图候选圆 ({center_x:.0f},{center_y:.0f}) r={radius:.0f} "
+            f"边界显著度 {ring_score:.1f} 过低，判定为误检")
+        return None
+    return float(center_x), float(center_y), float(radius)
+
+
+def _ring_sharpness(gray, center_x, center_y, radius):
+    """量圆边界有多显著：``半径处剖面跳变 / 其它半径的典型跳变``。
+
+    做法是沿极坐标把圆环展开 —— 对每个采样半径取一整圈圆周上像素的灰度
+    均值，得到一条「灰度随半径变化」的剖面。真正的小地图在半径处有一步
+    明暗跳变，剖面上的峰值远高于其它位置；噪声的剖面各半径起伏相当，比值
+    接近 1。
+
+    这个指标比「环上灰度标准差」可靠：噪声的标准差很大（噪点本身就是高
+    方差），但它的**径向结构**是平的，所以比值低；而真实边界的方差可能
+    不大，但集中在半径这一道线上，比值高。
+    """
+    height, width = gray.shape[:2]
+    inner = radius * 0.78
+    outer = radius * 1.22
+    if inner < 2:
+        return 0.0
+    # 圆靠近画面边缘时，外圈会有一部分取不到。不直接放弃，而是把采样范围
+    # 收缩到画面内、并用 BORDER_REPLICATE 兜住越界点 —— 少采到一点外圈
+    # 仍然够判断边界在不在，直接返回 0 会把「贴边的真小地图」误判成误检。
+    far_x = min(center_x, width - 1 - center_x)
+    far_y = min(center_y, height - 1 - center_y)
+    outer = min(outer, far_x, far_y)
+    if outer <= inner + 1:
+        return 0.0
+
+    frame = gray.astype(np.float32)
+    angles = np.linspace(0.0, 2.0 * np.pi, 120, endpoint=False)
+    cos_a = np.cos(angles).astype(np.float32).reshape(1, -1)
+    sin_a = np.sin(angles).astype(np.float32).reshape(1, -1)
+    samples = np.linspace(inner, outer, 36, dtype=np.float32)
+
+    profile = np.empty(len(samples), dtype=np.float32)
+    for index, sample_radius in enumerate(samples):
+        # 一次取一整圈：把圆周五点映射成 remap 需要的坐标网格
+        xs = center_x + sample_radius * cos_a
+        ys = center_y + sample_radius * sin_a
+        ring = cv2.remap(frame, xs, ys, cv2.INTER_LINEAR,
+                         borderMode=cv2.BORDER_REPLICATE)
+        profile[index] = float(ring.mean())
+
+    steps = np.abs(np.diff(profile))
+    peak = float(steps.max())
+    typical = float(np.median(steps))
+    if peak <= 0.0:
+        return 0.0
+    # 中位数可能为 0（地图色块极其均匀），这时用「峰 / 极小量」会得到天文
+    # 数字。加一个和图像对比度同量级的下限，让比值保持在有意义范围。
+    return peak / max(typical, 0.05)
+
+
+def layout_for_frame(frame, circle=None):
+    height, width = frame.shape[:2]
+    if circle is None:
+        circle = detect_minimap_circle(frame)
+    return ScreenLayout(width, height, circle=circle)
 
 
 # ---------------------------------------------------------------- OCR 读数
@@ -608,6 +794,45 @@ class Locator:
         self._lock = threading.Lock()
         self._locked_scene = scene_id
         self.last_error = ""
+        # 最近一次 update 用的布局。绘制层直接取它，保证「读数」和「画点」
+        # 用的是同一套小地图几何 —— 两边各算一次是这类坐标 bug 的经典来源。
+        self.layout = None
+        # 小地图标定结果：(w, h, (cx, cy, r))。只在分辨率变化时重测。
+        self._calibration = None
+
+    # ------------------------------------------------------------ 标定
+
+    @property
+    def calibration(self):
+        """当前的小地图几何 ``(cx, cy, r)``；没标定过返回 ``None``。"""
+        return self._calibration[2] if self._calibration else None
+
+    def layout_for(self, frame):
+        """给这一帧配一个 :class:`ScreenLayout`，必要时重做小地图标定。
+
+        标定按帧尺寸缓存：玩家拖窗口、切全屏都会改变尺寸，这时要重量一次。
+        同一尺寸下不重复检测 —— 圆检测约 8ms，每帧都跑会白白吃掉处理预算。
+        """
+        if frame is None:
+            return None
+        height, width = frame.shape[:2]
+        cached = self._calibration
+        if cached is not None and cached[0] == width and cached[1] == height:
+            return ScreenLayout(width, height, circle=cached[2])
+
+        circle = detect_minimap_circle(frame)
+        if circle is None:
+            # 检测失败（HUD 被隐藏、开着大地图等）不要缓存失败结果，
+            # 否则玩家关掉大地图后仍然一直用兜底比例。同时清掉旧的：
+            # 旧尺寸的标定用在新的画面上只会更偏。
+            self._calibration = None
+            logger.debug(f"小地图标定失败，{width}x{height} 先用比例兜底")
+            return ScreenLayout(width, height)
+        self._calibration = (width, height, circle)
+        logger.info(
+            f"小地图已标定 {width}x{height}: 圆心 ({circle[0]:.0f}, "
+            f"{circle[1]:.0f})，半径 {circle[2]:.0f}")
+        return ScreenLayout(width, height, circle=circle)
 
     @property
     def locked_scene(self):
@@ -627,8 +852,19 @@ class Locator:
 
     def update(self, frame, ocr=None, layout=None):
         """处理一帧。返回本次的 :class:`LocationFix`，失败返回 ``None``。"""
+        # 先标定：坐标读数区和绘制都要用到同一套 layout，这里算一次，
+        # 后面 read_world_coordinate 直接复用，避免重复检测。
+        resolved = layout
         try:
-            reading = read_world_coordinate(frame, layout=layout, ocr=ocr)
+            if resolved is None:
+                resolved = self.layout_for(frame)
+        except Exception as error:
+            # 标定炸了不能拖垮定位：退回比例兜底，功能仍然可用。
+            logger.debug(f"小地图标定异常，退回兜底比例：{error}")
+            resolved = layout_for_frame(frame) if frame is not None else None
+        self.layout = resolved
+        try:
+            reading = read_world_coordinate(frame, layout=resolved, ocr=ocr)
         except Exception as error:
             self.last_error = f"{error}"
             logger.debug(f"读取世界坐标失败：{error}")

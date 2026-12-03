@@ -140,6 +140,10 @@ class McWwMapTab(CustomTab):
         layout.addWidget(self.status_label)
         self.detail_label = Label("", "secondary", widget, word_wrap=True)
         layout.addWidget(self.detail_label)
+        # 小地图几何的来源。点位画得准不准全看它 —— 检测成功就是实测圆心，
+        # 检测失败就退回按比例估算，后者可能偏几十像素，得让用户看得出来。
+        self.calibration_label = Label("", "caption", widget, word_wrap=True)
+        layout.addWidget(self.calibration_label)
         self.hint_label = Label("", "caption", widget, word_wrap=True)
         layout.addWidget(self.hint_label)
         self.add_card(self.tr("Location Status"), widget)
@@ -614,6 +618,7 @@ class McWwMapTab(CustomTab):
         running = self.session.running
         self.start_button.setEnabled(not running)
         self.stop_button.setEnabled(running)
+        self._refresh_calibration_line(running)
 
         fix = self.session.fix
         if not running:
@@ -652,6 +657,29 @@ class McWwMapTab(CustomTab):
         self._refresh_data_line()
         self._refresh_route()
         self._refresh_saved_line()
+
+    def _refresh_calibration_line(self, running):
+        """显示小地图几何是从画面量出来的，还是按比例估的。
+
+        这件事必须让用户看见：点位准不准完全取决于这组几何。游戏「界面缩放」
+        一改，小地图在屏幕上就变大变小，而它不按分辨率等比缩放，所以写死
+        坐标必偏 —— 实测某台机器偏了 62 像素，点位会整体飘到小地图外面。
+        检测成功时告诉用户量到的圆心与半径；失败时明确说「当前是估算」，
+        否则用户会以为是代码算错了坐标。
+        """
+        if not running:
+            self.calibration_label.setText("")
+            return
+        circle = self.session.minimap_calibration
+        if circle is None:
+            self.calibration_label.setText(
+                self.tr("Minimap not detected — point placement is estimated and may "
+                        "be off. Keep the minimap and HUD visible."))
+            return
+        center_x, center_y, radius = circle
+        self.calibration_label.setText(
+            self.tr("Minimap measured from screen: centre ({x}, {y}), radius {r} px").format(
+                x=f"{center_x:.0f}", y=f"{center_y:.0f}", r=f"{radius:.0f}"))
 
     def _refresh_saved_line(self):
         """显示当前场景的已完成点位数，以及最近一次右键操作的结果。

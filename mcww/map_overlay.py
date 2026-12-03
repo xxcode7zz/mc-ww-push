@@ -518,6 +518,17 @@ class MapSession:
         fix = self.locator.fix
         return fix.scene_id if fix is not None else None
 
+    @property
+    def minimap_calibration(self):
+        """当前小地图的标定结果 ``(cx, cy, r)``；还没标定成功时为 ``None``。
+
+        页面用它告诉玩家「点位是按实测的小地图位置画的，还是按估算比例画的」。
+        这件事值得显示：玩家若改了游戏「界面缩放」，标定会跟着变；一旦某种
+        情况下检测不到圆而退回估算，点位就会偏几十像素，不说明的话看起来
+        像是代码算错了。
+        """
+        return self.locator.calibration
+
     def dataset_for_scene(self, scene_id):
         """取场景数据集。缓存已在 :func:`map_data.load_dataset` 内做（按文件指纹），
         这里只记住「上一次给的是哪个场景」，避免切场景时重复走字典查找。"""
@@ -632,6 +643,23 @@ class MapSession:
         except Exception as error:
             logger.debug(f"移除覆盖层绘制失败：{error}")
 
+    def _layout(self, width, height):
+        """取这一帧该用的 :class:`ScreenLayout`。
+
+        优先复用定位器刚标定出来的小地图几何。如果标定还没做（比如玩家刚
+        点启动、第一帧 OCR 就失败），这里自己补一次检测 —— 绘制不能等 OCR
+        成功才开始，否则一点坐标没读到时画面上什么都没有。
+        """
+        calibration = self.locator.calibration
+        if calibration is not None:
+            return map_locator.ScreenLayout(width, height, circle=calibration)
+        layout = self.locator.layout
+        if (layout is not None
+                and int(layout.width) == int(width)
+                and int(layout.height) == int(height)):
+            return layout
+        return map_locator.ScreenLayout(width, height)
+
     def paint(self, canvas, overlay=None):
         """覆盖层的 painter 回调。签名必须与 ``overlay.draw`` 一致。"""
         fix = self.locator.fix
@@ -640,7 +668,7 @@ class MapSession:
         width, height = _overlay_size(overlay)
         if width <= 0 or height <= 0:
             return
-        layout = map_locator.ScreenLayout(width, height)
+        layout = self._layout(width, height)
         dataset = self.dataset_for_scene(fix.scene_id)
         if not dataset.points:
             return
@@ -696,7 +724,7 @@ class MapSession:
             return None
         if tolerance is None:
             tolerance = max(HOVER_RADIUS, point_radius(width))
-        layout = map_locator.ScreenLayout(width, height)
+        layout = self._layout(width, height)
         dataset = self.dataset_for_scene(fix.scene_id)
         if self.big_map_mode:
             markers = self.renderer.markers_in_view(

@@ -132,6 +132,11 @@ TRANSLATIONS = {
         "Frames processed: {frames}, last pass took {elapsed} ms":
             "已处理 {frames} 帧，单次耗时 {elapsed} ms",
         "Last error: {error}": "最近一次错误：{error}",
+        "Minimap measured from screen: centre ({x}, {y}), radius {r} px":
+            "小地图已按画面实测：圆心 ({x}, {y})，半径 {r} 像素",
+        "Minimap not detected — point placement is estimated and may be off. "
+        "Keep the minimap and HUD visible.":
+            "未检测到小地图，点位位置为估算值，可能不准。请保持小地图与 HUD 可见。",
         "Processing interval": "处理间隔",
         "How often the map reads the on-screen coordinates, in milliseconds. "
         "Lower is smoother but uses more CPU.":
@@ -282,6 +287,11 @@ TRANSLATIONS = {
         "Frames processed: {frames}, last pass took {elapsed} ms":
             "已處理 {frames} 幀，單次耗時 {elapsed} ms",
         "Last error: {error}": "最近一次錯誤：{error}",
+        "Minimap measured from screen: centre ({x}, {y}), radius {r} px":
+            "小地圖已按畫面實測：圓心 ({x}, {y})，半徑 {r} 像素",
+        "Minimap not detected — point placement is estimated and may be off. "
+        "Keep the minimap and HUD visible.":
+            "未偵測到小地圖，點位位置為估算值，可能不準。請保持小地圖與 HUD 可見。",
         "Processing interval": "處理間隔",
         "How often the map reads the on-screen coordinates, in milliseconds. "
         "Lower is smoother but uses more CPU.":
