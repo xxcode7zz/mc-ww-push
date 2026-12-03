@@ -248,6 +248,44 @@ $env:MC_WW_GITHUB_TOKEN = "你的 GitHub PAT"        # 需要 repo 权限
 
 令牌**只从环境变量读**，脚本不写 remote、不写 credential 文件、输出时打码。
 
+### 一键发版（含配 CNB 与触发安装包）
+
+上面那串手工步骤有 6 步、跨两个远端、还要单独去点一次 Actions。`oneclick.py`
+把它们串成一条命令，并且**按正确顺序**做：安装包流水线 `checkout` 的是 tag，
+所以 CNB 地址和版本号必须先进提交、再打 tag —— 顺序反了，打出来的安装包
+China profile 仍会去拉 GitHub。
+
+```powershell
+# 演练：只打印计划，不写文件、不联网、不打 tag
+.\.venv\Scripts\python.exe tools\oneclick.py v1.0.3 --cnb https://cnb.cool/你的路径/mc-ww-push --dry-run
+
+# 真跑：写地址 → 升版本号 → 提交 → 打 tag → 推双通道 → 触发安装包并等结果
+.\.venv\Scripts\python.exe tools\oneclick.py v1.0.3 --cnb https://cnb.cool/你的路径/mc-ww-push
+
+# 地址已配好，只升版发一版
+.\.venv\Scripts\python.exe tools\oneclick.py v1.0.4
+
+# tag 已经推过，只补触发安装包
+.\.venv\Scripts\python.exe tools/oneclick.py v1.0.2 --no-bump --no-channels
+```
+
+它替你做掉的判断：
+
+| 情况 | 处理 |
+|---|---|
+| 工作区有已跟踪文件的改动 | 直接拒绝 —— tag 会带上半成品 |
+| 不在 `--branch`（默认 main） | 直接拒绝，避免从别的分支发版 |
+| tag 已存在且要改版本号 | 拒绝覆盖，防止已装用户更新链断掉 |
+| 配了 CNB 却没有 CNB 令牌 | 中止 —— 不推上去等于让国内用户拉空仓库 |
+| 三处版本号只改到一处 | 每处都必须**唯一命中**，匹配数不对就报错退出 |
+| 提交后推送失败 | 删掉未推送的本地 tag，提交保留，改完直接重跑 |
+| 还没提交就失败 | 还原全部改动，工作区回到发版前 |
+
+触发安装包后用 GitHub REST 轮询，直到构建结束并打印结论（`--no-wait` 可跳过，
+`--wait-timeout` 调超时）。令牌来源与风险控制同 `publish.py`：环境变量优先，
+其次令牌文件，GitHub 还会复用 Git 凭据管理器里已有的令牌；全程不进 argv、
+不落盘、输出打码。
+
 ### 两个通道各自的流水线
 
 推送 tag 之后，两条通道会各自跑自己那份流水线，产出**同名同结构**的源码包
@@ -323,7 +361,8 @@ MC-WW/
 │   ├── set_repo.py       #   写入双通道地址（同步 json 与 pyappify.yml）
 │   ├── check_release.py  #   发布前检查（静态，可在裸 python 镜像跑）
 │   ├── push_github.py    #   首次上传 GitHub（令牌不进 argv、不落盘）
-│   └── publish.py        #   打 tag 并推送（CNB 优先、GitHub 保底）
+│   ├── publish.py        #   打 tag 并推送（CNB 优先、GitHub 保底）
+│   └── oneclick.py       #   一键发版：配 CNB → 升版 → 推 → 触发安装包
 ├── src/                  # 【同步】上游任务与角色代码
 ├── ok/                   # 【同步】ok-script 框架
 ├── assets/               # 【同步】识别模板
