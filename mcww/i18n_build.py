@@ -106,6 +106,90 @@ TRANSLATIONS = {
         "python tools/set_repo.py --cnb <url> --github <url>":
             "只配置了一个通道。建议再补一个做镜像："
             "python tools/set_repo.py --cnb <CNB地址> --github <GitHub地址>",
+
+        # ---- 交互地图页 ----
+        "Interactive Map": "交互地图",
+        "Location Status": "定位状态",
+        "Map Settings": "地图设置",
+        "Point Types": "点位类型",
+        "Route": "路线",
+        "Map Data": "地图数据",
+        "Start": "启动",
+        "Stop": "停止",
+        "Stopped": "已停止",
+        "Press Start to overlay points on the game window.":
+            "点击「启动」后，点位会叠加在游戏窗口上。",
+        "Map overlay started": "地图叠加已启动",
+        "Could not start: {error}": "无法启动：{error}",
+        "unknown error": "未知错误",
+        "Waiting for a readable coordinate…": "正在等待可识别的坐标…",
+        "Stand still with the minimap visible so the coordinate under it "
+        "can be read.":
+            "请保持不动并让游戏小地图可见，以便读取其下方的坐标。",
+        "Scene: {scene} — position {x}, {y}": "场景：{scene} — 坐标 {x}, {y}",
+        "Recognised text: {text} (confidence {score})":
+            "识别到的文本：{text}（置信度 {score}）",
+        "Frames processed: {frames}, last pass took {elapsed} ms":
+            "已处理 {frames} 帧，单次耗时 {elapsed} ms",
+        "Last error: {error}": "最近一次错误：{error}",
+        "Processing interval": "处理间隔",
+        "How often the map reads the on-screen coordinates, in milliseconds. "
+        "Lower is smoother but uses more CPU.":
+            "每隔多少毫秒读取一次屏幕上的坐标。数值越小越跟手，但更费 CPU。",
+        "Scene": "场景",
+        "Auto Detect": "自动判定",
+        "Auto Detect picks the scene by matching your coordinate against each "
+        "scene's point data. Lock one manually if it guesses wrong.":
+            "「自动判定」会用你的坐标去匹配各场景的点位数据来判断所在场景；"
+            "如果判错可以手动锁定。",
+        "Full-screen map": "全屏地图",
+        "Draw the map across the whole game window instead of the minimap area.":
+            "把地图铺满整个游戏窗口，而不是只画在小地图区域内。",
+        "Show labels": "显示标签",
+        "Show the name and distance of the nearest point under the minimap.":
+            "在小地图下方显示最近点位的名称与距离。",
+        "Hide completed": "隐藏已完成",
+        "Hide points already marked as done.": "隐藏已标记为完成的点位。",
+        "Leave everything unchecked to show all types.":
+            "全部不勾选时显示所有类型。",
+        "Start the map first — types are listed per scene.":
+            "请先启动地图 —— 类型列表按场景生成。",
+        "No map data downloaded for this scene yet.":
+            "这个场景的点位数据还没下载。",
+        "Search point types": "搜索点位类型",
+        "Showing {shown} of {total} types.": "共 {total} 种类型，当前显示 {shown} 种。",
+        "Showing {shown} of {total} types, {checked} selected.":
+            "共 {total} 种类型，当前显示 {shown} 种，已选 {checked} 种。",
+        "How to Use": "使用说明",
+        "Right-click a point on the overlay to mark it as done; "
+        "right-click it again to undo.":
+            "在覆盖层上右键点击点位即可标记为已完成；再右键一次取消标记。",
+        "Marked as done in this scene: {count}": "本场景已标记完成：{count} 个",
+        "Just marked: {name}": "刚刚标记：{name}",
+        "Just unmarked: {name}": "刚刚取消：{name}",
+        "Add Current Position": "记录当前位置",
+        "Remove Last": "撤销上一站",
+        "Clear Route": "清空路线",
+        "Route points: {count}. Add at least two to draw a line.":
+            "路线站点：{count} 个。至少记录两个才能画线。",
+        "Route points: {count}, total length {length} m":
+            "路线站点：{count} 个，总长度 {length} 米",
+        "No location yet — start the map and stand still until a coordinate is read.":
+            "还没有定位结果 —— 请先启动地图并保持不动，直到读到坐标。",
+        "Download Missing Data": "下载缺失数据",
+        "Downloading map data, please wait…": "正在下载地图数据，请稍候…",
+        "Map data downloaded": "地图数据已下载",
+        "Download failed for: {scenes}": "以下场景下载失败：{scenes}",
+        "All map data is already downloaded.": "地图数据已全部下载。",
+        "Map data missing for: {scenes}. Download it first.":
+            "以下场景缺少地图数据：{scenes}，请先下载。",
+        "{scene}: {count} points": "{scene}：{count} 个点位",
+        "{scene}: not downloaded": "{scene}：未下载",
+        "World": "大世界",
+        "Tethys": "泰缇斯之底",
+        "Fabricatorium": "隐海试验厂",
+        "Avinoleum": "阿维纽林",
+        "Lahai": "罗伊冰原",
     },
     "zh_TW": {
         "Character Code": "角色代碼",
@@ -172,6 +256,90 @@ TRANSLATIONS = {
         "python tools/set_repo.py --cnb <url> --github <url>":
             "只設定了一個通道。建議再補一個作為鏡像："
             "python tools/set_repo.py --cnb <CNB位址> --github <GitHub位址>",
+
+        # ---- 交互地圖頁 ----
+        "Interactive Map": "互動地圖",
+        "Location Status": "定位狀態",
+        "Map Settings": "地圖設定",
+        "Point Types": "點位類型",
+        "Route": "路線",
+        "Map Data": "地圖資料",
+        "Start": "啟動",
+        "Stop": "停止",
+        "Stopped": "已停止",
+        "Press Start to overlay points on the game window.":
+            "點擊「啟動」後，點位會疊加在遊戲視窗上。",
+        "Map overlay started": "地圖疊加已啟動",
+        "Could not start: {error}": "無法啟動：{error}",
+        "unknown error": "未知錯誤",
+        "Waiting for a readable coordinate…": "正在等待可辨識的座標…",
+        "Stand still with the minimap visible so the coordinate under it "
+        "can be read.":
+            "請保持不動並讓遊戲小地圖可見，以便讀取其下方的座標。",
+        "Scene: {scene} — position {x}, {y}": "場景：{scene} — 座標 {x}, {y}",
+        "Recognised text: {text} (confidence {score})":
+            "辨識到的文字：{text}（信心度 {score}）",
+        "Frames processed: {frames}, last pass took {elapsed} ms":
+            "已處理 {frames} 幀，單次耗時 {elapsed} ms",
+        "Last error: {error}": "最近一次錯誤：{error}",
+        "Processing interval": "處理間隔",
+        "How often the map reads the on-screen coordinates, in milliseconds. "
+        "Lower is smoother but uses more CPU.":
+            "每隔多少毫秒讀取一次螢幕上的座標。數值越小越跟手，但更耗 CPU。",
+        "Scene": "場景",
+        "Auto Detect": "自動判定",
+        "Auto Detect picks the scene by matching your coordinate against each "
+        "scene's point data. Lock one manually if it guesses wrong.":
+            "「自動判定」會用你的座標去比對各場景的點位資料來判斷所在場景；"
+            "如果判錯可以手動鎖定。",
+        "Full-screen map": "全螢幕地圖",
+        "Draw the map across the whole game window instead of the minimap area.":
+            "把地圖鋪滿整個遊戲視窗，而不是只畫在小地圖區域內。",
+        "Show labels": "顯示標籤",
+        "Show the name and distance of the nearest point under the minimap.":
+            "在小地圖下方顯示最近點位的名稱與距離。",
+        "Hide completed": "隱藏已完成",
+        "Hide points already marked as done.": "隱藏已標記為完成的點位。",
+        "Leave everything unchecked to show all types.":
+            "全部不勾選時顯示所有類型。",
+        "Start the map first — types are listed per scene.":
+            "請先啟動地圖 —— 類型清單依場景產生。",
+        "No map data downloaded for this scene yet.":
+            "這個場景的點位資料還沒下載。",
+        "Search point types": "搜尋點位類型",
+        "Showing {shown} of {total} types.": "共 {total} 種類型，目前顯示 {shown} 種。",
+        "Showing {shown} of {total} types, {checked} selected.":
+            "共 {total} 種類型，目前顯示 {shown} 種，已選 {checked} 種。",
+        "How to Use": "使用說明",
+        "Right-click a point on the overlay to mark it as done; "
+        "right-click it again to undo.":
+            "在覆蓋層上按滑鼠右鍵點擊點位即可標記為已完成；再按一次取消標記。",
+        "Marked as done in this scene: {count}": "本場景已標記完成：{count} 個",
+        "Just marked: {name}": "剛剛標記：{name}",
+        "Just unmarked: {name}": "剛剛取消：{name}",
+        "Add Current Position": "記錄目前位置",
+        "Remove Last": "復原上一站",
+        "Clear Route": "清空路線",
+        "Route points: {count}. Add at least two to draw a line.":
+            "路線站點：{count} 個。至少記錄兩個才能畫線。",
+        "Route points: {count}, total length {length} m":
+            "路線站點：{count} 個，總長度 {length} 公尺",
+        "No location yet — start the map and stand still until a coordinate is read.":
+            "還沒有定位結果 —— 請先啟動地圖並保持不動，直到讀到座標。",
+        "Download Missing Data": "下載缺少的資料",
+        "Downloading map data, please wait…": "正在下載地圖資料，請稍候…",
+        "Map data downloaded": "地圖資料已下載",
+        "Download failed for: {scenes}": "以下場景下載失敗：{scenes}",
+        "All map data is already downloaded.": "地圖資料已全部下載。",
+        "Map data missing for: {scenes}. Download it first.":
+            "以下場景缺少地圖資料：{scenes}，請先下載。",
+        "{scene}: {count} points": "{scene}：{count} 個點位",
+        "{scene}: not downloaded": "{scene}：未下載",
+        "World": "大世界",
+        "Tethys": "泰緹斯之底",
+        "Fabricatorium": "隱海試驗廠",
+        "Avinoleum": "阿維紐林",
+        "Lahai": "羅伊冰原",
     },
 }
 
@@ -193,7 +361,23 @@ def collect_msgids() -> list:
                 text = first.value
                 if text and text not in found:
                     found.append(text)
+    for text in dynamic_msgids():
+        if text not in found:
+            found.append(text)
     return found
+
+
+def dynamic_msgids() -> list:
+    """``tr(变量)`` 形式的词条，扫描器抓不到字面量，这里手工列出。
+
+    交互地图页用 ``self.tr(scene[3])`` 显示场景名，所以场景英文名要单独补进来，
+    否则它们会被当成「源码里已不再出现」而被清理掉。
+    """
+    try:
+        from mcww import map_data
+    except Exception:
+        return []
+    return [scene[3] for scene in map_data.SCENES]
 
 
 def build_locale(locale: str, msgids: list) -> tuple:

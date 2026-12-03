@@ -23,6 +23,7 @@ ok_import/
 configs/
 mcww/sync_state.json
 mcww/ui_settings.json
+mcww/map_settings.json
 
 # 同步时自建的临时目录（异常退出时可能残留）
 mcww_sync_*/

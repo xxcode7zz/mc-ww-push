@@ -181,6 +181,7 @@ def apply_brand(upstream_config: dict) -> dict:
 CUSTOM_TABS = (
     ("mcww.ui_char_code_tab", "McWwCharacterCodeTab"),
     ("mcww.ui_sync_tab", "McWwSyncTab"),
+    ("mcww.ui_map_tab", "McWwMapTab"),
 )
 
 

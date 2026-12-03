@@ -116,9 +116,6 @@ msgstr "已是最新版本：{version}"
 msgid "Sync failed: {error}"
 msgstr "同步失敗：{error}"
 
-msgid "none"
-msgstr "無"
-
 msgid "Check failed: {error}"
 msgstr "檢查失敗：{error}"
 
@@ -162,3 +159,191 @@ msgstr "發生意外錯誤，詳見日誌"
 
 msgid "Local upstream version: {version} (updated from {previous})"
 msgstr "本地上游版本：{version}（已從 {previous} 更新）"
+
+msgid "Interactive Map"
+msgstr "互動地圖"
+
+msgid "Start"
+msgstr "啟動"
+
+msgid "Stop"
+msgstr "停止"
+
+msgid "Location Status"
+msgstr "定位狀態"
+
+msgid "Auto Detect"
+msgstr "自動判定"
+
+msgid "Map Settings"
+msgstr "地圖設定"
+
+msgid "Leave everything unchecked to show all types."
+msgstr "全部不勾選時顯示所有類型。"
+
+msgid "Point Types"
+msgstr "點位類型"
+
+msgid "Add Current Position"
+msgstr "記錄目前位置"
+
+msgid "Remove Last"
+msgstr "復原上一站"
+
+msgid "Clear Route"
+msgstr "清空路線"
+
+msgid "Route"
+msgstr "路線"
+
+msgid "Download Missing Data"
+msgstr "下載缺少的資料"
+
+msgid "Map Data"
+msgstr "地圖資料"
+
+msgid "Downloading map data, please wait…"
+msgstr "正在下載地圖資料，請稍候…"
+
+msgid "Processing interval"
+msgstr "處理間隔"
+
+msgid ""
+"How often the map reads the on-screen coordinates, in milliseconds. Lower is"
+" smoother but uses more CPU."
+msgstr "每隔多少毫秒讀取一次螢幕上的座標。數值越小越跟手，但更耗 CPU。"
+
+msgid "Scene"
+msgstr "場景"
+
+msgid ""
+"Auto Detect picks the scene by matching your coordinate against each scene's"
+" point data. Lock one manually if it guesses wrong."
+msgstr "「自動判定」會用你的座標去比對各場景的點位資料來判斷所在場景；如果判錯可以手動鎖定。"
+
+msgid "Full-screen map"
+msgstr "全螢幕地圖"
+
+msgid "Draw the map across the whole game window instead of the minimap area."
+msgstr "把地圖鋪滿整個遊戲視窗，而不是只畫在小地圖區域內。"
+
+msgid "Show labels"
+msgstr "顯示標籤"
+
+msgid "Show the name and distance of the nearest point under the minimap."
+msgstr "在小地圖下方顯示最近點位的名稱與距離。"
+
+msgid "Hide completed"
+msgstr "隱藏已完成"
+
+msgid "Hide points already marked as done."
+msgstr "隱藏已標記為完成的點位。"
+
+msgid "Map overlay started"
+msgstr "地圖疊加已啟動"
+
+msgid "Start the map first — types are listed per scene."
+msgstr "請先啟動地圖 —— 類型清單依場景產生。"
+
+msgid "No map data downloaded for this scene yet."
+msgstr "這個場景的點位資料還沒下載。"
+
+msgid ""
+"No location yet — start the map and stand still until a coordinate is read."
+msgstr "還沒有定位結果 —— 請先啟動地圖並保持不動，直到讀到座標。"
+
+msgid "All map data is already downloaded."
+msgstr "地圖資料已全部下載。"
+
+msgid "Map data downloaded"
+msgstr "地圖資料已下載"
+
+msgid "Stopped"
+msgstr "已停止"
+
+msgid "Press Start to overlay points on the game window."
+msgstr "點擊「啟動」後，點位會疊加在遊戲視窗上。"
+
+msgid "Waiting for a readable coordinate…"
+msgstr "正在等待可辨識的座標…"
+
+msgid ""
+"Stand still with the minimap visible so the coordinate under it can be read."
+msgstr "請保持不動並讓遊戲小地圖可見，以便讀取其下方的座標。"
+
+msgid "Route points: {count}, total length {length} m"
+msgstr "路線站點：{count} 個，總長度 {length} 公尺"
+
+msgid "Map data missing for: {scenes}. Download it first."
+msgstr "以下場景缺少地圖資料：{scenes}，請先下載。"
+
+msgid "Could not start: {error}"
+msgstr "無法啟動：{error}"
+
+msgid "Route points: {count}. Add at least two to draw a line."
+msgstr "路線站點：{count} 個。至少記錄兩個才能畫線。"
+
+msgid "Download failed for: {scenes}"
+msgstr "以下場景下載失敗：{scenes}"
+
+msgid "Scene: {scene} — position {x}, {y}"
+msgstr "場景：{scene} — 座標 {x}, {y}"
+
+msgid "Recognised text: {text} (confidence {score})"
+msgstr "辨識到的文字：{text}（信心度 {score}）"
+
+msgid "Frames processed: {frames}, last pass took {elapsed} ms"
+msgstr "已處理 {frames} 幀，單次耗時 {elapsed} ms"
+
+msgid "Last error: {error}"
+msgstr "最近一次錯誤：{error}"
+
+msgid "unknown error"
+msgstr "未知錯誤"
+
+msgid "{scene}: {count} points"
+msgstr "{scene}：{count} 個點位"
+
+msgid "{scene}: not downloaded"
+msgstr "{scene}：未下載"
+
+msgid "World"
+msgstr "大世界"
+
+msgid "Tethys"
+msgstr "泰緹斯之底"
+
+msgid "Fabricatorium"
+msgstr "隱海試驗廠"
+
+msgid "Avinoleum"
+msgstr "阿維紐林"
+
+msgid "Lahai"
+msgstr "羅伊冰原"
+
+msgid "Search point types"
+msgstr "搜尋點位類型"
+
+msgid "Showing {shown} of {total} types."
+msgstr "共 {total} 種類型，目前顯示 {shown} 種。"
+
+msgid "Showing {shown} of {total} types, {checked} selected."
+msgstr "共 {total} 種類型，目前顯示 {shown} 種，已選 {checked} 種。"
+
+msgid ""
+"Right-click a point on the overlay to mark it as done; right-click it again "
+"to undo."
+msgstr "在覆蓋層上按滑鼠右鍵點擊點位即可標記為已完成；再按一次取消標記。"
+
+msgid "How to Use"
+msgstr "使用說明"
+
+msgid "Marked as done in this scene: {count}"
+msgstr "本場景已標記完成：{count} 個"
+
+msgid "Just marked: {name}"
+msgstr "剛剛標記：{name}"
+
+msgid "Just unmarked: {name}"
+msgstr "剛剛取消：{name}"
