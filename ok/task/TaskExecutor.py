@@ -18,6 +18,19 @@ logger = Logger.get_logger(__name__)
 # How long next_frame() waits for another caller to finish its capture request.
 NEXT_FRAME_BUSY_WAIT = 0.1
 
+# Error screenshots go to <screenshots>/error/ so they are easy to find.
+ERROR_SCREENSHOT_FOLDER = 'error'
+
+
+def error_screenshot_name(task, error):
+    """Name the screenshot saved when ``task`` stops with ``error``.
+
+    Uses the task class name instead of the display name, which may be
+    translated or start with an emoji, so the file stays ASCII and
+    searchable, e.g. ``error/error_DailyTask_CannotFindException``.
+    """
+    return f'{ERROR_SCREENSHOT_FOLDER}/error_{type(task).__name__}_{type(error).__name__}'
+
 
 class ExecutorJob:
     """A callable that runs once on the executor thread, outside the task queue.
@@ -91,6 +104,8 @@ class TaskExecutor:
                  ocr_lib=None,
                  config_folder=None, debug=False, global_config=None, ocr_target_height=0, config=None):
         self._frame = None
+        # Unlike _frame this survives reset_scene(); used for error screenshots.
+        self._last_frame = None
         device_manager.executor = self
         self.pause_start = time.time()
         self.pause_end_time = time.time()
@@ -240,10 +255,15 @@ class TaskExecutor:
         elif lib == 'onnxocr':
             from onnxocr.onnx_paddleocr import ONNXPaddleOcr
             logger.info(f'init onnxocr {config_params}')
+            # Newer OnnxOCR options are forwarded only when configured, so
+            # older installed releases keep working with their defaults.
+            options = {key: config_params[key] for key in ('npu_short_lines', 'share_inputs')
+                       if key in config_params}
             ocr_lib = ONNXPaddleOcr(use_angle_cls=False,
                                     logger=logger,
                                     use_npu=config_params.get('use_npu', True),
-                                    use_openvino=config_params.get('use_openvino', False))
+                                    use_openvino=config_params.get('use_openvino', False),
+                                    **options)
         elif lib == 'rapidocr':
             from rapidocr import RapidOCR
             params = {"Global.use_cls": False, "Global.max_side_len": 100000, "Global.min_side_len": 0,
@@ -334,6 +354,7 @@ class TaskExecutor:
                     if height <= 0 or width <= 0:
                         logger.warning(f"captured wrong size frame: {width}x{height}")
                     self._frame = frame
+                    self._last_frame = frame
                     self._last_frame_time = time.time()
                     if getattr(self, '_snapshot_enabled', False):
                         snapshot = (frame.copy(), self._last_frame_time)
@@ -402,6 +423,10 @@ class TaskExecutor:
             logger.info(f'{self.current_task} stopped, executor held by {self._exclusive_owner}')
             raise TaskDisabledException()
 
+    def _in_child_session(self):
+        device_manager = getattr(self, 'device_manager', None)
+        return bool(getattr(device_manager, 'in_child_session', False))
+
     def sleep(self, timeout: float):
         """
         Sleeps for the specified timeout, checking for an exit event every 100ms, with adjustments to prevent oversleeping.
@@ -441,8 +466,14 @@ class TaskExecutor:
             if self.exit_event.is_set():
                 logger.info("sleep Exit event set. Exiting early.")
                 sys.exit(0)
+            capture_blocked = self.interaction is None or not self.interaction.should_capture()
+            if capture_blocked and self._in_child_session():
+                # A child session has no interactive user switching away from the
+                # game, so missing foreground focus (e.g. before the game launches)
+                # must not block sleep() and defeat next_frame() timeouts.
+                capture_blocked = False
             if not (self.blocked_by_pause() or (
-                    self.current_task is not None and self.current_task.paused) or self.interaction is None or not self.interaction.should_capture()):
+                    self.current_task is not None and self.current_task.paused) or capture_blocked):
                 to_sleep = self.pause_end_time - time.time()
                 if to_sleep <= 0:
                     return
@@ -637,7 +668,7 @@ class TaskExecutor:
         logger.info(f'end {job}, cost: {time.time() - start:.2f}s')
 
     def wait_condition(self, condition, time_out=0, pre_action=None, post_action=None, settle_time=-1,
-                       raise_if_not_found=False):
+                       raise_if_not_found=False, *, refresh_frame=True):
         self.reset_scene()
         start = time.time()
         if time_out == 0:
@@ -646,7 +677,11 @@ class TaskExecutor:
         while not self.exit_event.is_set():
             if pre_action is not None:
                 pre_action()
-            self.next_frame()
+            if refresh_frame:
+                self.next_frame()
+            else:
+                # A region-aware condition captures its own fresh pixels.
+                self.reset_scene()
             result = condition()
             if result:
                 result_str = list_or_obj_to_str(result)
@@ -671,6 +706,8 @@ class TaskExecutor:
             if time.time() - start > time_out:
                 logger.info(f"wait_until timeout {condition} {time_out} seconds")
                 break
+            if not refresh_frame and not self.can_capture():
+                self._wait_for_activity(0.05)
         if raise_if_not_found:
             raise WaitFailedException()
         return None
@@ -795,6 +832,9 @@ class TaskExecutor:
             elif time.time() - self._last_frame_time > 0.2:
                 self.reset_scene()
             try:
+                # Never attach a frame captured for a previous task to this
+                # task's error screenshot.
+                self._last_frame = self._frame
                 task.start_time = time.time()
                 task.running = True
                 self.current_task = task
@@ -830,6 +870,10 @@ class TaskExecutor:
                         communicate.quit.emit()
             except TaskDisabledException:
                 logger.info(f"TaskDisabledException, continue {task}")
+                if not is_trigger_task:
+                    # A one-time task that raised TaskDisabledException itself
+                    # is finished; trigger tasks keep their enabled setting.
+                    task.disable()
                 self._finish_task(task, is_trigger_task)
                 communicate.notification.emit('Stopped', task.name, False,
                                               False, None, None, None)
@@ -851,8 +895,12 @@ class TaskExecutor:
                 communicate.notification.emit(error, name, True, True, None, params, None)
                 task.info_set(task._app.tr('Error'), error)
                 logger.error(f"{name} exception stopped", e)
-                if self._frame is not None:
-                    communicate.screenshot.emit(self._frame, name, True, None)
+                # sleep() and reset_scene() clear _frame, so a task that raises
+                # right after waiting has no current frame; fall back to the
+                # last frame captured for this task.
+                frame = self._frame if self._frame is not None else self._last_frame
+                if frame is not None:
+                    communicate.screenshot.emit(frame, error_screenshot_name(task, e), True, None)
                 self.current_task = None
                 communicate.task.emit(None)
             finally:

@@ -8,13 +8,14 @@ opens its settings. Tabs above the list filter by kind and by the tasks'
 ``group_name``; the last selected tab is remembered across starts.
 """
 
+import re
 import threading
 import time
 
 from PySide6.QtCore import QCoreApplication, QEvent, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QFontMetrics
 from PySide6.QtWidgets import (QAbstractItemView, QFrame, QHBoxLayout, QHeaderView, QLabel, QMenu, QPushButton,
-                               QScrollArea, QSizePolicy, QStyledItemDelegate, QTableWidget, QTableWidgetItem, QVBoxLayout,
+                               QScrollArea, QSizePolicy, QTableWidgetItem, QVBoxLayout,
                                QWidget)
 
 from ok import Logger, og
@@ -27,6 +28,7 @@ from ok.ui.qt.kit.icons import icon as kit_icon, tinted_icon
 from ok.ui.qt.kit.labels import Label
 from ok.ui.qt.kit.motion import AnimatedStackedWidget
 from ok.ui.qt.kit.switch import Switch
+from ok.ui.qt.kit.table import Table
 from ok.ui.qt.kit.tabs import TabStrip
 from ok.ui.qt.kit.theme import set_style_property, theme
 from ok.ui.qt.shell.nav_icons import FALLBACK, nav_icon
@@ -37,19 +39,6 @@ from ok.util.config import Config
 
 logger = Logger.get_logger(__name__)
 
-
-class _InnerGridDelegate(QStyledItemDelegate):
-    """Draws row lines and column separators, but no line right of the last column."""
-
-    def paint(self, painter, option, index):
-        super().paint(painter, option, index)
-        rect = option.rect
-        painter.save()
-        painter.setPen(theme.color('border'))
-        painter.drawLine(rect.bottomLeft(), rect.bottomRight())
-        if index.column() < index.model().columnCount() - 1:
-            painter.drawLine(rect.topRight(), rect.bottomRight())
-        painter.restore()
 
 LIST_WIDTH = 372
 ROW_HEIGHT = 58
@@ -67,6 +56,27 @@ def _t(context: str, text: str) -> str:
 
 def _app_tr(text):
     return og.app.tr(text) if og.app is not None and text else (text or "")
+
+
+def _instruction_html(instructions: str) -> str:
+    # Keep quoted attributes, comments and stylesheet contents intact.
+    attributes = r"""(?:[^<>"']|"[^"]*"|'[^']*')*"""
+    parts = re.split(
+        rf"(<!--.*?-->|<style\b{attributes}>.*?</style\s*>|<script\b{attributes}>.*?</script\s*>"
+        rf"|</?[a-z]{attributes}>|<![^<>]*>)",
+        instructions,
+        flags=re.IGNORECASE | re.DOTALL,
+    )
+    in_anchor = False
+    for index, part in enumerate(parts):
+        if index % 2:
+            if re.match(r"</?a(?=[\s/>])", part, flags=re.IGNORECASE):
+                in_anchor = not (part.startswith("</") or part.endswith("/>"))
+            continue
+        if not in_anchor:
+            part = re.sub(r'(https?://[^\s<>"]+)', r'<a href="\1">\1</a>', part)
+        parts[index] = re.sub(r"\r\n?|\n", "<br>", part)
+    return "".join(parts)
 
 
 # --- task actions -----------------------------------------------------------------
@@ -573,7 +583,7 @@ class TaskDetail(QWidget):
         self.form_scroll.setWidgetResizable(True)
         self.form_scroll.setFrameShape(QFrame.Shape.NoFrame)
         self.form_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.info_table = QTableWidget(0, 2)
+        self.info_table = Table(0, 2)
         self.info_table.setHorizontalHeaderLabels([_t("TaskTab", "Info"), _t("TaskTab", "Value")])
         self.info_table.verticalHeader().hide()
         self.info_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
@@ -583,10 +593,6 @@ class TaskDetail(QWidget):
         self.info_table.verticalHeader().setDefaultSectionSize(40)
         self.info_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.info_table.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
-        # Qt's grid draws a line right of the last column too, doubling the
-        # frame's own right border; draw only the inner lines instead.
-        self.info_table.setShowGrid(False)
-        self.info_table.setItemDelegate(_InnerGridDelegate(self.info_table))
         self.pages = AnimatedStackedWidget(Qt.Orientation.Horizontal)
         self.pages.addWidget(self.form_scroll)
         self.pages.addWidget(self.info_table)
@@ -742,22 +748,27 @@ class TaskDetail(QWidget):
         instructions = getattr(self.task, 'instructions', None) if self.task is not None else None
         if not instructions:
             return
-        import re
-        # Auto-link plain URLs while preserving existing <a> tags.
-        parts = re.split(r'(<a\s[^>]*>.*?</a>)', instructions, flags=re.DOTALL)
-        for i, part in enumerate(parts):
-            if not part.startswith('<a '):
-                parts[i] = re.sub(r'(https?://[^\s<>"]+)', r'<a href="\1">\1</a>', part)
-        dialog = Dialog(self, _app_tr(self.task.name), width=560)
+        body = _instruction_html(instructions)
+        dialog = Dialog(self, _app_tr(self.task.name), width=560, min_width=360, scroll_message=True)
         dialog.set_cancel_visible(False)
         label = dialog.message_label
         label.setTextFormat(Qt.TextFormat.RichText)
         label.setOpenExternalLinks(True)
         label.setTextInteractionFlags(Qt.TextInteractionFlag.TextBrowserInteraction)
-        label.setText(''.join(parts).replace('\n', '<br>'))
+
+        def update_message():
+            # Qt rich text takes its default link color from the application palette.
+            link_color = theme.palette().link().color().name()
+            label.setText(f"<style>a {{ color: {link_color}; }}</style>{body}")
+
+        update_message()
         label.show()
-        dialog.exec()
-        dialog.deleteLater()
+        theme.changed.connect(update_message)
+        try:
+            dialog.exec()
+        finally:
+            theme.changed.disconnect(update_message)
+            dialog.deleteLater()
 
 
 # --- page -------------------------------------------------------------------------
@@ -769,7 +780,7 @@ class TasksPage(QWidget):
     """
 
     state_name = "tasks_page"
-    """Config file remembering the last selected filter tab."""
+    """Config file remembering the last selected filter tab and the last run one-time task."""
 
     def __init__(self, parent=None, title: str = None):
         super().__init__(parent)
@@ -780,7 +791,7 @@ class TasksPage(QWidget):
         self.groups = {}
         self.selected_task = None
 
-        self.state = Config(self.state_name, {"filter": KIND_ALL})
+        self.state = Config(self.state_name, {"filter": KIND_ALL, "last_task": ""})
         self.title_label = Label(title or _t("MainWindow", "Tasks"), "display")
         self.filter_tabs = TabStrip()
         self.filter_tabs.current_changed.connect(self._on_filter_changed)
@@ -847,6 +858,8 @@ class TasksPage(QWidget):
         self.trigger_section.set_rows(trigger_rows)
         self._build_filters()
         selected = self.selected_task if self.selected_task in self.rows else None
+        if selected is None:
+            selected = self._last_run_task()
         if selected is None and (self.onetime_tasks or self.trigger_tasks):
             selected = (self.onetime_tasks or self.trigger_tasks)[0]
         self.select_task(selected)
@@ -1011,7 +1024,25 @@ class TasksPage(QWidget):
                 QTimer.singleShot(0, row, ensure_selected_visible)
         self.detail.show_task(task, row.is_trigger if row is not None else False)
 
+    @staticmethod
+    def _task_key(task) -> str:
+        cls = type(task)
+        return f"{cls.__module__}.{cls.__qualname__}:{getattr(task, 'name', '')}"
+
+    def _last_run_task(self):
+        """The one-time task that last started a run, if this page still lists it."""
+        key = self.state.get("last_task")
+        if not key:
+            return None
+        return next((task for task in self.onetime_tasks if self._task_key(task) == key), None)
+
+    def _remember_run(self, task) -> None:
+        if task in self.onetime_tasks and getattr(task, 'running', False):
+            self.state["last_task"] = self._task_key(task)
+
     def _on_task_event(self, task=None) -> None:
+        if task is not None:
+            self._remember_run(task)
         if task is not None and task in self.rows:
             self.rows[task].refresh()
         else:
