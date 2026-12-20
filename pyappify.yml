@@ -20,7 +20,7 @@ keep_releases: 30
 # ----------------------------------------------------------------------------
 profiles:
   - name: "China"
-    git_url: "https://github.com/xxcode7zz/mc-ww-push.git"
+    git_url: "https://cnb.cool/xxcode7zz/mc-ww-push.git"
     admin: true
     main_script: "main.py"
     requires_python: "3.12"

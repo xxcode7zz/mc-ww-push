@@ -7,7 +7,7 @@
         "留空表示「还没建仓库」：程序照常本地运行，但打包前必须填好，否则安装包会去拉一个不存在的仓库。"
     ],
     "github_url": "https://github.com/xxcode7zz/mc-ww-push.git",
-    "cnb_url": "",
+    "cnb_url": "https://cnb.cool/xxcode7zz/mc-ww-push.git",
     "char_code_url": "",
     "homepage": ""
 }
