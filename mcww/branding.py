@@ -303,6 +303,78 @@ def _patch_pyappify_self_update():
     _state["self_update_patched"] = True
 
 
+def _patch_wgc_availability():
+    """修正上游把「无边框门槛」当成「可用性门槛」的误判，救回 WGC 抓图。
+
+    上游 ``ok/util/win32_window.py::windows_graphics_available`` 用
+    ``WINDOWS_BUILD_NUMBER >= WGC_NO_BORDER_MIN_BUILD``（20348，Win11 22H2）
+    作为 WGC **是否可用**的判据。但 20348 的语义是「支持**无边框窗口**抓取的
+    最低 build」—— 同一个常量在 ``ok/device/capture_methods/windows_graphics.py``
+    里只用来决定 ``WGC_REQUEST_BORDERLESS``。真正代表 WGC 底线的是
+    ``ok/util/window.py::WGC_MIN_BUILD = 19041``，而它在全仓**没有任何引用**。
+
+    后果是 Win10（19041~19044/19045）被一律判为不支持 WGC，随后
+    ``ok/__init__.py::_filter_windows_capture_methods`` 把 ``WGC``/``WGC_HDR``
+    从 ``capture_method`` 里**删除**（不是禁用），界面上「截图方式」只剩
+    ``BitBlt_RenderFull``。实测 Win10 22H2 19045 上 WGC 完全可用：走真实的
+    ``HwndWindow`` + ``WindowsGraphicsCaptureMethod`` 0.02 秒即拿到 864x1536
+    的完整画面，COM 探针 ``IGraphicsCaptureItemInterop`` 也能激活。
+
+    所以这里把判据换成 ``WGC_MIN_BUILD``，并保留原来的 COM 探针：build 够
+    不代表 COM 一定可用，探针才是实质检测。判据放宽后 ``WGC_REQUEST_BORDERLESS``
+    仍按原来的 20348 计算，无边框行为不受影响。
+    """
+    if _state.get("wgc_available_patched"):
+        return
+    try:
+        from ok.util import win32_window
+        from ok.util.window import WGC_MIN_BUILD, WGC_NO_BORDER_MIN_BUILD
+    except Exception as error:
+        _warn(f"跳过 WGC 可用性补丁: {error}")
+        return
+
+    original = getattr(win32_window, "windows_graphics_available", None)
+    if original is None or getattr(original, "_mcww_patched", False):
+        return
+
+    def windows_graphics_available():
+        build = win32_window.WINDOWS_BUILD_NUMBER
+        logger.info(
+            f"check available WINDOWS_BUILD_NUMBER:{build} >= {WGC_MIN_BUILD} {build >= WGC_MIN_BUILD}"
+            f" (MC-WW: 判据已从无边框门槛 {WGC_NO_BORDER_MIN_BUILD} 修正)")
+        if build < WGC_MIN_BUILD:
+            return False
+        try:
+            from ok.rotypes import idldsl  # noqa: F401
+            from ok.rotypes.roapi import GetActivationFactory
+            from ok.rotypes.Windows.Graphics.Capture import IGraphicsCaptureItemInterop
+            GetActivationFactory('Windows.Graphics.Capture.GraphicsCaptureItem').astype(
+                IGraphicsCaptureItemInterop)
+            return True
+        except Exception as error:
+            logger.error(f'check available failed: {error}', exception=error)
+            return False
+
+    windows_graphics_available._mcww_patched = True
+    windows_graphics_available.__wrapped__ = original
+    win32_window.windows_graphics_available = windows_graphics_available
+
+    # ok 模块的 __getattr__ 会把懒加载结果写进 globals() 缓存。如果启动早期
+    # 已经有代码访问过 ok.windows_graphics_available，OK.__init__ 里的
+    # _resolve() 会优先命中那份旧缓存，绕过本补丁。这里主动清掉，保证
+    # 后续一定重新按 _LAZY_IMPORTS 解析到被替换的函数。
+    try:
+        import ok as ok_module
+        ok_module.__dict__.pop('windows_graphics_available', None)
+    except Exception as error:
+        _warn(f"清理 ok.windows_graphics_available 缓存失败: {error}")
+
+    _state["wgc_available_patched"] = True
+    logger.info(
+        f"已修正 WGC 可用性判据：build 门槛 20348 → {WGC_MIN_BUILD}"
+        f"（当前 build {win32_window.WINDOWS_BUILD_NUMBER}）")
+
+
 def _patch_char_factory_team_classes():
     """把上游移掉的 ``apply_team_char_classes`` 补回 ``CharFactory``。
 
@@ -374,6 +446,10 @@ _state = {}
 
 
 _PATCHES = (
+    # 必须最早：它决定「截图方式」下拉里有没有 WGC / WGC_HDR。
+    # OK.__init__ 会调用 windows_graphics_available() 过滤 capture_method，
+    # 而这里在 bootstrap() 里先执行，正好赶在过滤之前把判据换掉。
+    _patch_wgc_availability,
     _patch_skill_failed_message,
     # 必须排在 _patch_character_code_links 之前：后者要 import 角色代码页，
     # 而那个页面依赖这里补回的函数。
