@@ -516,12 +516,19 @@ def main(argv=None):
         if args.cnb or args.github:
             raise SystemExit("--no-channels 不能和 --cnb/--github 一起用："
                              "写了地址却不推送，安装包会指向一个空仓库。")
-        if not args.no_dispatch:
+        if args.no_dispatch:
+            # 两个开关同时给，就真的什么都不做了 —— 与其静默成功，不如说清楚。
             raise SystemExit("--no-channels 又不触发安装包，就什么都不做了。"
-                             "要么去掉 --no-channels，要么加 --no-dispatch 明确只想打 tag。")
+                             "要么去掉 --no-channels，要么去掉 --no-dispatch。")
         print("  不推任何通道（--no-channels），本次只触发安装包")
+    # --no-channels 会把 channels 清空，但触发流水线仍要知道是哪个仓库，
+    # 所以这里回落到配置里的 GitHub 地址，而不是只看本次要推的通道。
     github_url = channels.get("github") or ""
     if not args.no_dispatch:
+        if not github_url:
+            from mcww import release
+            # configured_channels() 返回 [(channel, url), ...]，转成 dict 便于取值
+            github_url = dict(release.configured_channels()).get("github", "")
         if not github_url:
             # 安装包流水线在 GitHub Actions 上，没有 GitHub 就触发不了
             raise SystemExit("缺少 GitHub 地址：安装包流水线在 GitHub Actions 上，"
@@ -545,6 +552,10 @@ def main(argv=None):
             # 推送可退回凭据管理器，但触发 Actions 一定需要令牌
             if not args.no_dispatch:
                 missing.append(f"GitHub（{GITHUB_ENV} 或 --github-token-file）")
+        # --no-channels 时 github 不在 channels 里，但触发流水线照样要令牌 ——
+        # 漏了这一条，后面 dispatch 只会拿到 401，报错还看不出是缺令牌。
+        if args.no_channels and not args.no_dispatch and not github_token:
+            missing.append(f"GitHub（{GITHUB_ENV} 或 --github-token-file）")
         if missing:
             raise SystemExit("缺少令牌：" + "、".join(missing)
                              + "\n配了 CNB 地址却没推上去，等于让国内用户拉一个不存在的仓库，"
